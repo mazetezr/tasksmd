@@ -17,7 +17,7 @@ const SAMPLE = [
   '',
   '## @edward',
   '- [ ] `#71` Fix pagination — the offset one — in /api/realty',
-  '- [~] `#23` Tests — started Aug 12 14:30 · 1h 15m · running since 17:00',
+  '- [~] `#23` Tests — started Aug 12 14:30 · 1h 15m · 3 pauses · running since 17:00',
   '- [-] `#12` Refactor auth — started Aug 12 09:00 · 2h 10m · paused at 11:10',
   '- [x] `#345` Migrate — Aug 10 09:00 → 14:20 · total 3h 10m · 2 pauses',
 ].join('\n')
@@ -55,6 +55,7 @@ test('a running task keeps start, accumulated time and current segment', () => {
   assert.deepEqual(task.startedAt, new Date(2026, 7, 12, 14, 30))
   assert.equal(task.accumulatedMs, 75 * 60e3)
   assert.deepEqual(task.segmentStart, new Date(2026, 7, 12, 17, 0))
+  assert.equal(task.pauses, 3)
 })
 
 test('a paused task records when it was paused', () => {
@@ -63,6 +64,26 @@ test('a paused task records when it was paused', () => {
   assert.equal(task.status, '-')
   assert.equal(task.accumulatedMs, 130 * 60e3)
   assert.deepEqual(task.pausedAt, new Date(2026, 7, 12, 11, 10))
+  // No `· <n> pauses` segment in this fixture: the count must default to zero
+  // rather than fail to parse. Keeps the segment optional/backward compatible.
+  assert.equal(task.pauses, 0)
+})
+
+test('a pause count and a dated mark can appear together', () => {
+  // Inserting the pause-count group shifted every capture group after it
+  // (the mark's date and time) further along in the regex. A dated mark
+  // only shows up when the running/paused segment spans past midnight, so
+  // this is the one case that would silently break if that shift were off
+  // by one.
+  const text = [
+    '## @edward',
+    '- [-] `#12` Refactor auth — started Aug 12 09:00 · 2h 10m · 2 pauses · paused at Aug 13 11:10',
+  ].join('\n')
+  const doc = parseDocument(text, NOW)
+  const task = doc.tasks[0]
+  assert.equal(task.pauses, 2)
+  assert.equal(task.accumulatedMs, 130 * 60e3)
+  assert.deepEqual(task.pausedAt, new Date(2026, 7, 13, 11, 10))
 })
 
 test('a finished task records the total and the pause count', () => {

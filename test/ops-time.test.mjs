@@ -22,7 +22,7 @@ test('starting a second task pauses the first', () => {
   startTask(d, 1, { owner: '@edward' }, at(14, 30))
   const result = startTask(d, 2, { owner: '@edward' }, at(15, 45))
   assert.equal(result.paused.id, 1)
-  assert.match(serialize(d), /- \[-\] `#1` A — started Aug 12 14:30 · 1h 15m · paused at 15:45/)
+  assert.match(serialize(d), /- \[-\] `#1` A — started Aug 12 14:30 · 1h 15m · 1 pause · paused at 15:45/)
   assert.match(serialize(d), /- \[~\] `#2` B/)
 })
 
@@ -43,7 +43,7 @@ test('pause accumulates the segment', () => {
   const d = doc('- [ ] `#1` A')
   startTask(d, 1, { owner: '@edward' }, at(14, 30))
   pauseTask(d, { owner: '@edward' }, at(15, 45))
-  assert.match(serialize(d), /· 1h 15m · paused at 15:45/)
+  assert.match(serialize(d), /· 1h 15m · 1 pause · paused at 15:45/)
   assert.equal(activeTask(d, '@edward'), null)
 })
 
@@ -52,7 +52,7 @@ test('continue starts a new segment and keeps the accumulated time', () => {
   startTask(d, 1, { owner: '@edward' }, at(14, 30))
   pauseTask(d, { owner: '@edward' }, at(15, 45))
   continueTask(d, 1, { owner: '@edward' }, at(17, 0))
-  assert.match(serialize(d), /started Aug 12 14:30 · 1h 15m · running since 17:00/)
+  assert.match(serialize(d), /started Aug 12 14:30 · 1h 15m · 1 pause · running since 17:00/)
 })
 
 test('finish totals the segments and counts the pauses', () => {
@@ -65,12 +65,37 @@ test('finish totals the segments and counts the pauses', () => {
     /- \[x\] `#1` A — Aug 12 09:00 → 14:20 · total 3h 30m · 1 pause/)
 })
 
+// Regression guard for the defect this fix addresses: the CLI is one process
+// per command, so a pause count that lives only on the in-memory task object
+// (and not in the file) is lost the moment the process exits. Reproduce that
+// here by re-parsing and re-serializing between every single command, exactly
+// as separate CLI invocations would -- nothing may be carried over except
+// what made it into the text.
+test('pause count survives across separate commands, re-parsed from the file each time', () => {
+  let text = serialize(doc('- [ ] `#1` A'))
+
+  function run(action, when) {
+    const d = parseDocument(text, when)
+    action(d, when)
+    text = serialize(d)
+  }
+
+  run((d, when) => startTask(d, 1, { owner: '@edward' }, when), at(9, 0))
+  run((d, when) => pauseTask(d, { owner: '@edward' }, when), at(10, 0))
+  run((d, when) => continueTask(d, 1, { owner: '@edward' }, when), at(11, 0))
+  run((d, when) => pauseTask(d, { owner: '@edward' }, when), at(12, 0))
+  run((d, when) => continueTask(d, 1, { owner: '@edward' }, when), at(13, 0))
+  run((d, when) => finishTask(d, 1, { owner: '@edward' }, when), at(14, 0))
+
+  assert.match(text, /- \[x\] `#1` A — Aug 12 09:00 → 14:00 · total 3h · 2 pauses/)
+})
+
 test('fix with an absolute time rewrites the last mark', () => {
   const d = doc('- [ ] `#1` A')
   startTask(d, 1, { owner: '@edward' }, at(14, 30))
   pauseTask(d, { owner: '@edward' }, at(18, 0))
   fixTask(d, 1, '15:30', { owner: '@edward' }, at(18, 5))
-  assert.match(serialize(d), /· 1h · paused at 15:30/)
+  assert.match(serialize(d), /· 1h · 1 pause · paused at 15:30/)
 })
 
 test('fix with a negative duration subtracts from the total', () => {
@@ -78,7 +103,7 @@ test('fix with a negative duration subtracts from the total', () => {
   startTask(d, 1, { owner: '@edward' }, at(14, 30))
   pauseTask(d, { owner: '@edward' }, at(16, 0))
   fixTask(d, 1, '-30m', { owner: '@edward' }, at(16, 5))
-  assert.match(serialize(d), /· 1h · paused at/)
+  assert.match(serialize(d), /· 1h · 1 pause · paused at/)
 })
 
 test('fix refuses to move the mark before the segment started', () => {
@@ -93,7 +118,7 @@ test('fix without an argument falls back to the heartbeat', () => {
   startTask(d, 1, { owner: '@edward' }, at(14, 30))
   pauseTask(d, { owner: '@edward' }, at(20, 0))
   fixTask(d, 1, null, { owner: '@edward', heartbeat: at(16, 42) }, at(20, 5))
-  assert.match(serialize(d), /· 2h 12m · paused at 16:42/)
+  assert.match(serialize(d), /· 2h 12m · 1 pause · paused at 16:42/)
 })
 
 // Additional test, not in the brief: moveToSection() splices a line out of
@@ -127,7 +152,7 @@ test('moving a pooled task keeps line indices correct for the tasks that follow 
     '## @edward',
     '- [ ] `#1` A',
     '- [ ] `#2` B',
-    '- [-] `#9` Pool task — started Aug 12 14:30 · 30m · paused at 15:00',
+    '- [-] `#9` Pool task — started Aug 12 14:30 · 30m · 1 pause · paused at 15:00',
     '',
     '## @maria',
     '- [ ] `#8` Hers, renamed',

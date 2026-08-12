@@ -11,17 +11,17 @@ test('each status renders its own timing shape', () => {
   assert.equal(renderTask({ ...base, status: ' ' }, NOW),
     '- [ ] `#7` Do it')
 
-  assert.equal(renderTask({ ...base, status: '~',
+  assert.equal(renderTask({ ...base, status: '~', pauses: 2,
     startedAt: new Date(2026, 7, 12, 14, 30),
     accumulatedMs: 75 * 60e3,
     segmentStart: new Date(2026, 7, 12, 17, 0) }, NOW),
-    '- [~] `#7` Do it — started Aug 12 14:30 · 1h 15m · running since 17:00')
+    '- [~] `#7` Do it — started Aug 12 14:30 · 1h 15m · 2 pauses · running since 17:00')
 
-  assert.equal(renderTask({ ...base, status: '-',
+  assert.equal(renderTask({ ...base, status: '-', pauses: 2,
     startedAt: new Date(2026, 7, 12, 9, 0),
     accumulatedMs: 130 * 60e3,
     pausedAt: new Date(2026, 7, 12, 11, 10) }, NOW),
-    '- [-] `#7` Do it — started Aug 12 09:00 · 2h 10m · paused at 11:10')
+    '- [-] `#7` Do it — started Aug 12 09:00 · 2h 10m · 2 pauses · paused at 11:10')
 
   assert.equal(renderTask({ ...base, status: 'x',
     startedAt: new Date(2026, 7, 10, 9, 0),
@@ -40,11 +40,36 @@ test('a date is printed on the far side only when the day differs', () => {
 })
 
 test('one pause is singular', () => {
-  const task = { id: 7, status: 'x', title: 'Do it', indent: '',
+  const finished = { id: 7, status: 'x', title: 'Do it', indent: '',
     startedAt: new Date(2026, 7, 12, 9, 0),
     finishedAt: new Date(2026, 7, 12, 10, 0),
     accumulatedMs: 60 * 60e3, pauses: 1, segmentStart: null, pausedAt: null }
-  assert.match(renderTask(task, NOW), / · 1 pause$/)
+  assert.match(renderTask(finished, NOW), / · 1 pause$/)
+
+  const running = { id: 7, status: '~', title: 'Do it', indent: '',
+    startedAt: new Date(2026, 7, 12, 9, 0), finishedAt: null, pausedAt: null,
+    accumulatedMs: 60 * 60e3, pauses: 1, segmentStart: new Date(2026, 7, 12, 10, 0) }
+  assert.match(renderTask(running, NOW), / · 1 pause · running since 10:00$/)
+
+  const paused = { id: 7, status: '-', title: 'Do it', indent: '',
+    startedAt: new Date(2026, 7, 12, 9, 0), finishedAt: null, segmentStart: null,
+    accumulatedMs: 60 * 60e3, pauses: 1, pausedAt: new Date(2026, 7, 12, 10, 0) }
+  assert.match(renderTask(paused, NOW), / · 1 pause · paused at 10:00$/)
+})
+
+test('zero pauses omits the segment for running and paused forms', () => {
+  const base = { id: 7, title: 'Do it', indent: '', pauses: 0,
+    accumulatedMs: 60 * 60e3, finishedAt: null }
+
+  assert.equal(renderTask({ ...base, status: '~',
+    startedAt: new Date(2026, 7, 12, 9, 0),
+    segmentStart: new Date(2026, 7, 12, 10, 0), pausedAt: null }, NOW),
+    '- [~] `#7` Do it — started Aug 12 09:00 · 1h · running since 10:00')
+
+  assert.equal(renderTask({ ...base, status: '-',
+    startedAt: new Date(2026, 7, 12, 9, 0),
+    pausedAt: new Date(2026, 7, 12, 10, 0), segmentStart: null }, NOW),
+    '- [-] `#7` Do it — started Aug 12 09:00 · 1h · paused at 10:00')
 })
 
 test('rewriting one task leaves every other byte alone', () => {

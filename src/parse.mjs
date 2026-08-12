@@ -35,18 +35,19 @@ function parseTiming(status, timing, now) {
   if (!timing) return empty
 
   if (status === '~' || status === '-') {
-    const re = /^started (.+?) (\d{2}:\d{2}) · (.+?) · (?:running since|paused at) (?:(.+?) )?(\d{2}:\d{2})$/
+    const re = /^started (.+?) (\d{2}:\d{2}) · (.+?)(?: · (\d+) pauses?)? · (?:running since|paused at) (?:(.+?) )?(\d{2}:\d{2})$/
     const m = re.exec(timing)
     if (!m) return empty
     const startedAt = toDate(m[1], m[2], now)
-    const markDate = m[4] || m[1]
-    const mark = toDate(markDate, m[5], now)
+    const markDate = m[5] || m[1]
+    const mark = toDate(markDate, m[6], now)
     return {
       ...empty,
       startedAt,
       accumulatedMs: parseDuration(m[3]) ?? 0,
       segmentStart: status === '~' ? mark : null,
       pausedAt: status === '-' ? mark : null,
+      pauses: Number(m[4] || 0),
     }
   }
 
@@ -122,6 +123,12 @@ function stamp(date, reference, now) {
     : `${formatDate(date, now)} ${formatTime(date)}`
 }
 
+// Shared by every status that can carry a pause count, so the three
+// grammar slots can't drift apart on the singular/plural/omitted rule.
+function pausesSegment(pauses) {
+  return pauses > 0 ? ` · ${pauses} ${pauses === 1 ? 'pause' : 'pauses'}` : ''
+}
+
 export function renderTask(task, now) {
   const head = `${task.indent || ''}- [${task.status}] \`#${task.id}\` ${task.title}`
 
@@ -131,16 +138,13 @@ export function renderTask(task, now) {
     const mark = task.status === '~' ? task.segmentStart : task.pausedAt
     const verb = task.status === '~' ? 'running since' : 'paused at'
     return `${head} — started ${formatDate(task.startedAt, now)} ${formatTime(task.startedAt)}`
-      + ` · ${formatDuration(task.accumulatedMs)}`
+      + ` · ${formatDuration(task.accumulatedMs)}${pausesSegment(task.pauses)}`
       + ` · ${verb} ${stamp(mark, task.startedAt, now)}`
   }
 
-  const pauses = task.pauses > 0
-    ? ` · ${task.pauses} ${task.pauses === 1 ? 'pause' : 'pauses'}`
-    : ''
   return `${head} — ${formatDate(task.startedAt, now)} ${formatTime(task.startedAt)}`
     + ` → ${stamp(task.finishedAt, task.startedAt, now)}`
-    + ` · total ${formatDuration(task.accumulatedMs)}${pauses}`
+    + ` · total ${formatDuration(task.accumulatedMs)}${pausesSegment(task.pauses)}`
 }
 
 export function applyTask(doc, task, now) {
