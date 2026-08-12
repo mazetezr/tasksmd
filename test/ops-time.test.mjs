@@ -1,0 +1,135 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { parseDocument, serialize, applyTask } from '../src/parse.mjs'
+import { startTask, pauseTask, continueTask, finishTask, fixTask, activeTask, OpError } from '../src/ops.mjs'
+
+const NOW = new Date(2026, 7, 12, 14, 30)
+const at = (h, m) => new Date(2026, 7, 12, h, m)
+
+function doc(...lines) {
+  return parseDocument(['# Tasks', '', '## Unassigned', '- [ ] `#9` Pool task',
+                        '', '## @edward', ...lines, '', '## @maria', '- [ ] `#8` Hers'].join('\n'), NOW)
+}
+
+test('starting a task marks it running from now', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, NOW)
+  assert.match(serialize(d), /- \[~\] `#1` A — started Aug 12 14:30 · 0m · running since 14:30/)
+})
+
+test('starting a second task pauses the first', () => {
+  const d = doc('- [ ] `#1` A', '- [ ] `#2` B')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  const result = startTask(d, 2, { owner: '@edward' }, at(15, 45))
+  assert.equal(result.paused.id, 1)
+  assert.match(serialize(d), /- \[-\] `#1` A — started Aug 12 14:30 · 1h 15m · paused at 15:45/)
+  assert.match(serialize(d), /- \[~\] `#2` B/)
+})
+
+test('starting a pool task moves it into your section', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 9, { owner: '@edward' }, NOW)
+  const out = serialize(d)
+  assert.match(out, /## @edward\n[\s\S]*- \[~\] `#9` Pool task/)
+  assert.doesNotMatch(out, /## Unassigned\n- \[~\] `#9`/)
+})
+
+test("starting someone else's task is refused", () => {
+  const d = doc('- [ ] `#1` A')
+  assert.throws(() => startTask(d, 8, { owner: '@edward' }, NOW), OpError)
+})
+
+test('pause accumulates the segment', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(15, 45))
+  assert.match(serialize(d), /· 1h 15m · paused at 15:45/)
+  assert.equal(activeTask(d, '@edward'), null)
+})
+
+test('continue starts a new segment and keeps the accumulated time', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(15, 45))
+  continueTask(d, 1, { owner: '@edward' }, at(17, 0))
+  assert.match(serialize(d), /started Aug 12 14:30 · 1h 15m · running since 17:00/)
+})
+
+test('finish totals the segments and counts the pauses', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(9, 0))
+  pauseTask(d, { owner: '@edward' }, at(11, 10))
+  continueTask(d, 1, { owner: '@edward' }, at(13, 0))
+  finishTask(d, 1, { owner: '@edward' }, at(14, 20))
+  assert.match(serialize(d),
+    /- \[x\] `#1` A — Aug 12 09:00 → 14:20 · total 3h 30m · 1 pause/)
+})
+
+test('fix with an absolute time rewrites the last mark', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(18, 0))
+  fixTask(d, 1, '15:30', { owner: '@edward' }, at(18, 5))
+  assert.match(serialize(d), /· 1h · paused at 15:30/)
+})
+
+test('fix with a negative duration subtracts from the total', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(16, 0))
+  fixTask(d, 1, '-30m', { owner: '@edward' }, at(16, 5))
+  assert.match(serialize(d), /· 1h · paused at/)
+})
+
+test('fix refuses to move the mark before the segment started', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(16, 0))
+  assert.throws(() => fixTask(d, 1, '13:00', { owner: '@edward' }, at(16, 5)), OpError)
+})
+
+test('fix without an argument falls back to the heartbeat', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(20, 0))
+  fixTask(d, 1, null, { owner: '@edward', heartbeat: at(16, 42) }, at(20, 5))
+  assert.match(serialize(d), /· 2h 12m · paused at 16:42/)
+})
+
+// Additional test, not in the brief: moveToSection() splices a line out of
+// doc.lines and inserts a rendered line elsewhere. The brief's version fixes
+// up lineIndex for tasks/sections that sat after the *removed* line, but not
+// for those that sit after the *inserted* line. If the pool task lands above
+// other, later tasks in the document, their recorded lineIndex values would
+// go stale by one and a later applyTask would clobber the wrong line.
+test('moving a pooled task keeps line indices correct for the tasks that follow it', () => {
+  // Pool section above a developer section holding two tasks, with a further
+  // section (and task) after it -- so the insertion point sits above content
+  // whose lineIndex must shift.
+  const d = doc('- [ ] `#1` A', '- [ ] `#2` B')
+
+  startTask(d, 9, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(15, 0))
+
+  // #8 lives in ## @maria, after the insertion point. Mutate it directly
+  // through applyTask and check it lands on its own line, not on `## @maria`
+  // or on some other task's line.
+  const maria = d.tasks.find(t => t.id === 8)
+  maria.title = 'Hers, renamed'
+  applyTask(d, maria, at(15, 5))
+
+  assert.equal(d.lines.length, 11)
+  assert.deepEqual(d.lines, [
+    '# Tasks',
+    '',
+    '## Unassigned',
+    '',
+    '## @edward',
+    '- [ ] `#1` A',
+    '- [ ] `#2` B',
+    '- [-] `#9` Pool task — started Aug 12 14:30 · 30m · paused at 15:00',
+    '',
+    '## @maria',
+    '- [ ] `#8` Hers, renamed',
+  ])
+})
