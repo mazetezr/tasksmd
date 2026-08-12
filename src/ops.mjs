@@ -5,6 +5,7 @@ export class OpError extends Error {}
 function blank(id, title) {
   return {
     id, status: ' ', title, indent: '',
+    section: null, lineIndex: null,
     startedAt: null, accumulatedMs: 0, segmentStart: null,
     pausedAt: null, finishedAt: null, pauses: 0,
   }
@@ -17,12 +18,16 @@ export function nextId(doc) {
 export function addTask(doc, { section, title }, now) {
   if (!title?.trim()) throw new OpError('task text is empty')
   const task = blank(nextId(doc), title.trim())
-  insertTask(doc, section, task, now)
+  const lineIndex = insertTask(doc, section, task, now)
+  task.section = section
+  task.lineIndex = lineIndex
   doc.tasks.push(task)
   return task
 }
 
 export function createFor(doc, { assignee, title, actor }, now) {
+  if (!assignee?.trim()) throw new OpError('usage: create @name "task text"')
+
   const normalize = value => String(value || '').replace(/^@/, '').toLowerCase()
 
   if (doc.managers.length > 0) {

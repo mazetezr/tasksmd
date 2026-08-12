@@ -157,7 +157,7 @@ export function insertTask(doc, sectionName, task, now) {
                 lineIndex: doc.lines.length - 1 }
     doc.sections.push(section)
     doc.lines.push(renderTask(task, now))
-    return
+    return doc.lines.length - 1
   }
 
   // Insert after the last task line that belongs to this section.
@@ -167,6 +167,7 @@ export function insertTask(doc, sectionName, task, now) {
     if (doc.lines[i].trim() !== '') insertAt = i + 1
   }
   doc.lines.splice(insertAt, 0, renderTask(task, now))
+  return insertAt
 }
 
 export function serialize(doc) {

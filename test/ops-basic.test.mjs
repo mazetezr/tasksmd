@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseDocument, serialize } from '../src/parse.mjs'
+import { parseDocument, serialize, applyTask } from '../src/parse.mjs'
 import { nextId, addTask, createFor, OpError } from '../src/ops.mjs'
 
 const NOW = new Date(2026, 7, 12, 18, 0)
@@ -43,4 +43,29 @@ test('with a Managers section only managers may assign', () => {
   )
   const task = createFor(doc, { assignee: '@maria', title: 'B', actor: '@edward' }, NOW)
   assert.equal(task.id, 2)
+})
+
+test('a task returned by addTask survives a round-trip through applyTask', () => {
+  const doc = parseDocument('# Tasks\n\n## @edward\n- [ ] `#1` A\n', NOW)
+  const task = addTask(doc, { section: '@edward', title: 'B' }, NOW)
+  task.status = '~'
+  task.startedAt = NOW
+  task.segmentStart = NOW
+  applyTask(doc, task, NOW)
+  assert.match(serialize(doc), new RegExp(`- \\[~\\] \`#${task.id}\` B`))
+  assert.ok(Object.keys(doc.lines).every(k => !isNaN(Number(k))))
+})
+
+test('a task returned by createFor has the assignee section set on it', () => {
+  const doc = parseDocument('# Tasks\n\n## @edward\n- [ ] `#1` A\n', NOW)
+  const task = createFor(doc, { assignee: '@maria', title: 'B', actor: '@edward' }, NOW)
+  assert.equal(task.section, '@maria')
+})
+
+test('createFor with no assignee throws OpError', () => {
+  const doc = parseDocument('# Tasks\n\n## @edward\n- [ ] `#1` A\n', NOW)
+  assert.throws(
+    () => createFor(doc, { title: 'B', actor: '@edward' }, NOW),
+    OpError,
+  )
 })
