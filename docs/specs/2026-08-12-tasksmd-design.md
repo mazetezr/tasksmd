@@ -329,8 +329,12 @@ tasksmd/
 ├── skills/tasks/SKILL.md
 ├── test/                     node:test
 ├── README.md
-└── LICENSE                   MIT
+└── LICENSE                   GPL-3.0-or-later
 ```
+
+Лицензия — GPL-3.0: любой форк обязан оставаться открытым, закрыть проект в
+проприетарном продукте нельзя. Это единственный работающий рычаг: идея не патентуется
+(prior art — todo.txt, TaskWarrior, org-mode), авторское право защищает только код.
 
 Регистрация хуков:
 
