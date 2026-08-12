@@ -1,4 +1,4 @@
-import { parseDate, parseDuration } from './format.mjs'
+import { parseDate, parseDuration, formatDate, formatTime, formatDuration } from './format.mjs'
 
 const TASK_RE = /^(\s*)- \[([ ~x-])\] `#(\d+)` (.+)$/
 const HEADING_RE = /^##\s+(.+?)\s*$/
@@ -107,4 +107,68 @@ export function parseDocument(text, now) {
   })
 
   return { lines, eol, tasks, sections, managers }
+}
+
+function sameDay(a, b) {
+  return a.getFullYear() === b.getFullYear()
+    && a.getMonth() === b.getMonth()
+    && a.getDate() === b.getDate()
+}
+
+function stamp(date, reference, now) {
+  // Print the date only when it differs from the reference day.
+  return reference && sameDay(date, reference)
+    ? formatTime(date)
+    : `${formatDate(date, now)} ${formatTime(date)}`
+}
+
+export function renderTask(task, now) {
+  const head = `${task.indent || ''}- [${task.status}] \`#${task.id}\` ${task.title}`
+
+  if (task.status === ' ') return head
+
+  if (task.status === '~' || task.status === '-') {
+    const mark = task.status === '~' ? task.segmentStart : task.pausedAt
+    const verb = task.status === '~' ? 'running since' : 'paused at'
+    return `${head} — started ${formatDate(task.startedAt, now)} ${formatTime(task.startedAt)}`
+      + ` · ${formatDuration(task.accumulatedMs)}`
+      + ` · ${verb} ${stamp(mark, task.startedAt, now)}`
+  }
+
+  const pauses = task.pauses > 0
+    ? ` · ${task.pauses} ${task.pauses === 1 ? 'pause' : 'pauses'}`
+    : ''
+  return `${head} — ${formatDate(task.startedAt, now)} ${formatTime(task.startedAt)}`
+    + ` → ${stamp(task.finishedAt, task.startedAt, now)}`
+    + ` · total ${formatDuration(task.accumulatedMs)}${pauses}`
+}
+
+export function applyTask(doc, task, now) {
+  doc.lines[task.lineIndex] = renderTask(task, now)
+}
+
+export function insertTask(doc, sectionName, task, now) {
+  let section = doc.sections.find(s => s.name === sectionName)
+
+  if (!section) {
+    if (doc.lines.at(-1) !== '') doc.lines.push('')
+    doc.lines.push(`## ${sectionName}`)
+    section = { name: sectionName, kind: sectionName.startsWith('@') ? 'dev' : 'pool',
+                lineIndex: doc.lines.length - 1 }
+    doc.sections.push(section)
+    doc.lines.push(renderTask(task, now))
+    return
+  }
+
+  // Insert after the last task line that belongs to this section.
+  let insertAt = section.lineIndex + 1
+  for (let i = section.lineIndex + 1; i < doc.lines.length; i++) {
+    if (/^##\s+/.test(doc.lines[i])) break
+    if (doc.lines[i].trim() !== '') insertAt = i + 1
+  }
+  doc.lines.splice(insertAt, 0, renderTask(task, now))
+}
+
+export function serialize(doc) {
+  return doc.lines.join(doc.eol)
 }
