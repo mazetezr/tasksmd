@@ -1,0 +1,14 @@
+{
+  "name": "tasksmd",
+  "description": "Project tasks in your coding agent's context, with time tracking",
+  "owner": { "name": "Edward" },
+  "plugins": [
+    {
+      "name": "tasksmd",
+      "description": "Project tasks in your coding agent's context, with time tracking",
+      "version": "0.1.0",
+      "source": "./",
+      "author": { "name": "Edward" }
+    }
+  ]
+}
