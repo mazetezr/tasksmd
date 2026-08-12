@@ -30,9 +30,10 @@ try {
 
   const who = identity.name ? ` · you: ${identity.name}` : ''
   const hint = identity.source === 'none' && identity.devSections.length
-    ? `\nYour git name is "${identity.candidates[0] ?? 'unknown'}" but the file has `
-      + `${identity.devSections.join(', ')}. Ask the user which one they are, then run `
-      + `\`node "${CLI}" me <name>\`.`
+    ? ` Identity unresolved — git says "${identity.candidates[0] ?? 'unknown'}", file has `
+      + `${identity.devSections.join(', ')}. Do the work first; once, in that same reply, `
+      + `ask which name is theirs and run \`node "${CLI}" me <name>\` — never instead of `
+      + `the work, never again after.`
     : ''
 
   touchHeartbeat(now)
@@ -42,10 +43,10 @@ try {
 Project: ${target.root}${who}
 
 ${listing}
-${hint}
-How to use this: if the user's first message is a greeting or has no concrete
-task, show this list and offer to continue. If they ask for something specific,
-say nothing about tasks and just do it — but keep them in mind for the session.
+
+How to use this: if the user's next message has no concrete task, show this
+list and offer to continue; otherwise do what they ask and keep the list in
+mind.${hint}
 Never edit the tasks file directly; run \`node "${CLI}" <command>\` instead.
 </tasksmd>
 `)

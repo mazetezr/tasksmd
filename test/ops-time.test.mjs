@@ -34,6 +34,15 @@ test('starting a pool task moves it into your section', () => {
   assert.doesNotMatch(out, /## Unassigned\n- \[~\] `#9`/)
 })
 
+test('starting a section-less task is treated like a pool task and moves under the owner', () => {
+  const d = parseDocument(['# Tasks', '', '- [ ] `#1` Orphan', '', '## @edward', '- [ ] `#2` A'].join('\n'), NOW)
+  startTask(d, 1, { owner: '@edward' }, NOW)
+  const task = d.tasks.find(t => t.id === 1)
+  assert.equal(task.section, '@edward')
+  assert.equal(task.status, '~')
+  assert.match(serialize(d), /## @edward\n[\s\S]*- \[~\] `#1` Orphan/)
+})
+
 test("starting someone else's task is refused", () => {
   const d = doc('- [ ] `#1` A')
   assert.throws(() => startTask(d, 8, { owner: '@edward' }, NOW), OpError)

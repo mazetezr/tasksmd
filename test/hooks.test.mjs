@@ -32,6 +32,13 @@ test('open tasks are printed inside a tagged block', () => {
   assert.match(out, /Never edit the tasks file directly/)
 })
 
+test('a task outside every section is treated as pool, not lost', () => {
+  const dir = project('# Tasks\n\n- [ ] `#1` Orphan task\n\n## @edward\n- [ ] `#2` Mine\n')
+  const out = run(START, dir)
+  assert.match(out, /#1 Orphan task/)
+  assert.match(out, /#2 Mine/)
+})
+
 test('session end pauses the running task', () => {
   const dir = project('# Tasks\n\n## @edward\n- [ ] `#1` A\n')
   execFileSync(process.execPath, [CLI, 'start', '1'],

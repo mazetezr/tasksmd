@@ -48,7 +48,7 @@ function owns(task, owner) {
 }
 
 function isPool(doc, task) {
-  return doc.sections.find(s => s.name === task.section)?.kind === 'pool'
+  return task.section === null || doc.sections.find(s => s.name === task.section)?.kind === 'pool'
 }
 
 function find(doc, id) {

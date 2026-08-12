@@ -15,7 +15,7 @@ export function renderList(doc, identity, { forManager = false } = {}, now = new
   const mine = identity.name
     ? open.filter(t => t.section === identity.name)
     : open
-  const pool = open.filter(t => doc.sections.find(s => s.name === t.section)?.kind === 'pool')
+  const pool = open.filter(t => t.section === null || doc.sections.find(s => s.name === t.section)?.kind === 'pool')
 
   if (open.length === 0) return ''
 
