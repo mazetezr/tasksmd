@@ -31,11 +31,12 @@ export function createFor(doc, { assignee, title, actor }, now) {
 
   const normalize = value => String(value || '').replace(/^@/, '').toLowerCase()
 
-  if (doc.managers.length > 0) {
-    const allowed = doc.managers.some(m => normalize(m) === normalize(actor))
-    if (!allowed) {
-      throw new OpError('only managers can assign tasks to others; use `add` for yourself')
-    }
+  if (doc.managers.length === 0) {
+    throw new OpError('no managers declared; run `manager @name` first')
+  }
+  const allowed = doc.managers.some(m => normalize(m) === normalize(actor))
+  if (!allowed) {
+    throw new OpError('only managers can assign tasks to others; use `add` for yourself')
   }
 
   const section = assignee.startsWith('@') ? assignee : `@${assignee}`

@@ -25,8 +25,17 @@ test('add puts the task into the given section', () => {
   assert.match(serialize(doc), /## @edward\n- \[ \] `#1` A\n- \[ \] `#2` B/)
 })
 
-test('without a Managers section anyone may assign', () => {
+test('without a Managers section createFor is refused', () => {
   const doc = parseDocument('# Tasks\n\n## @edward\n- [ ] `#1` A\n', NOW)
+  assert.throws(
+    () => createFor(doc, { assignee: '@maria', title: 'B', actor: '@edward' }, NOW),
+    error => error instanceof OpError && error.message === 'no managers declared; run `manager @name` first',
+  )
+})
+
+test('declaring the first manager unblocks createFor for them', () => {
+  const doc = parseDocument('# Tasks\n\n## @edward\n- [ ] `#1` A\n', NOW)
+  doc.managers.push('@edward') // the effect of running `manager @edward`
   const task = createFor(doc, { assignee: '@maria', title: 'B', actor: '@edward' }, NOW)
   assert.equal(task.id, 2)
   assert.match(serialize(doc), /## @maria\n- \[ \] `#2` B/)
@@ -58,6 +67,7 @@ test('a task returned by addTask survives a round-trip through applyTask', () =>
 
 test('a task returned by createFor has the assignee section set on it', () => {
   const doc = parseDocument('# Tasks\n\n## @edward\n- [ ] `#1` A\n', NOW)
+  doc.managers.push('@edward')
   const task = createFor(doc, { assignee: '@maria', title: 'B', actor: '@edward' }, NOW)
   assert.equal(task.section, '@maria')
 })
