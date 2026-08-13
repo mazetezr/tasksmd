@@ -170,9 +170,9 @@ export function fixTask(doc, id, spec, { owner, heartbeat }, now) {
     const [hh, mm] = spec.split(':').map(Number)
     const moved = new Date(mark.getFullYear(), mark.getMonth(), mark.getDate(), hh, mm)
     const delta = moved - mark
-    if (total + delta < 0) throw new OpError('that would make the task shorter than zero')
-    if (moved > now) throw new OpError('that time is in the future')
     if (moved < task.startedAt) throw new OpError('that is before the task started')
+    if (moved > now) throw new OpError('that time is in the future')
+    if (total + delta < 0) throw new OpError('that would make the task shorter than zero')
     task.accumulatedMs = total + delta
     if (task.status === '-') task.pausedAt = moved
     else task.finishedAt = moved

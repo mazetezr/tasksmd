@@ -122,6 +122,19 @@ test('fix refuses to move the mark before the segment started', () => {
   assert.throws(() => fixTask(d, 1, '13:00', { owner: '@edward' }, at(16, 5)), OpError)
 })
 
+// Regression guard: a pre-start time also fails the "total would go negative"
+// guard, so if that check runs first it swallows the specific diagnosis. The
+// before-start guard must run first and name the real reason.
+test('fix before the task started names the real reason, not the negative-total fallback', () => {
+  const d = doc('- [ ] `#1` A')
+  startTask(d, 1, { owner: '@edward' }, at(14, 30))
+  pauseTask(d, { owner: '@edward' }, at(16, 0))
+  assert.throws(
+    () => fixTask(d, 1, '13:00', { owner: '@edward' }, at(16, 5)),
+    error => error instanceof OpError && error.message === 'that is before the task started',
+  )
+})
+
 test('fix without an argument falls back to the heartbeat', () => {
   const d = doc('- [ ] `#1` A')
   startTask(d, 1, { owner: '@edward' }, at(14, 30))
