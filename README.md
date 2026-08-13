@@ -22,7 +22,7 @@ Never edit the tasks file directly; run `node ".../bin/tasks.mjs" <command>` ins
 </tasksmd>
 ```
 
-That block is injected by a hook, with zero tool calls, before the model sees your first message. A project with no open tasks produces no output at all — nothing to see if you don't use tasksmd. Tasks live in a plain `TASKS.md` you can read and edit like any other file in the repo.
+That block is injected by a hook, with zero tool calls, before the model sees your first message. A project with no open tasks produces no output at all — nothing to see if you don't use tasksmd. Tasks live in a plain markdown file you can read and edit by hand.
 
 ## Install
 
@@ -40,10 +40,10 @@ Three components, one rule.
 | Component | Role |
 | --- | --- |
 | `hooks/session-start.mjs` | Injects the block above at the start of every session — no tool calls, deterministic. |
-| `bin/tasks.mjs` | The only thing that writes `TASKS.md`. It knows the current time and does the duration arithmetic. |
+| `bin/tasks.mjs` | Writes `TASKS.md` for every command. It knows the current time and does the duration arithmetic. |
 | `skills/tasks/SKILL.md` | Maps what you say to a CLI call. |
 
-The rule: the agent never edits the tasks file by hand. Adding a task, starting the clock, pausing it — every change goes through `bin/tasks.mjs`, so the timestamps in the file are always computed by the same code that renders them. A second hook, `hooks/session-end.mjs`, pauses your running task when a session ends normally — see Limitations for when it can't.
+The rule: the agent never edits the tasks file by hand. Adding a task, starting the clock, pausing it — every explicit command goes through `bin/tasks.mjs`, so the timestamps in the file are always computed by the same code that renders them. A second hook, `hooks/session-end.mjs`, reuses that same code to pause your running task automatically when a session ends normally — see Limitations for when it can't.
 
 Typing `/tasks` with no arguments reprints the list above on demand — that's the `list` command. In practice you rarely type a command yourself: say what happened in plain language and the skill maps it — "I started the pagination fix" becomes `start 71`, "done" becomes `finish`, "taking a break" becomes `pause`. The examples below show the underlying `/tasks <command>` form and exactly what it prints and writes.
 
@@ -209,7 +209,7 @@ With no argument, `fix` falls back to the timestamp of the last recorded tasksmd
 - **Auto-pause needs a process to run it.** `hooks/session-end.mjs` pauses your running task on a normal exit. It does not fire if Claude Code is killed, or the machine loses power or shuts down — there is no process left to run the hook. Nothing is lost: `running since` stays visible in the file, so a stuck task is obvious at a glance, and `fix` corrects the recorded time.
 - **`Managers` is a convention, not a security boundary.** The file lives in git with the same write access as everything else in the repository; anyone can add themselves under `## Managers` in a text editor. It prevents accidental reassignment, not a determined one. Real accountability is `git blame` on `TASKS.md`.
 - **Multiple sessions on one project share one "running" slot per person.** Closing one session pauses your task even if another session on the same project is still working on it.
-- **No Node, no injection.** If Node.js isn't on `PATH`, both hooks fail silently and the session starts with no task list. The `/tasks` skill still works — the agent reads the file and calls the CLI itself — you just lose the automatic reminder at session start.
+- **No Node, no plugin.** If Node.js isn't on `PATH`, both hooks fail silently and the session starts with no task list. Every `/tasks` command fails too, because `bin/tasks.mjs` is a Node script. `TASKS.md` is still a plain markdown file: the agent can read it and you can edit it by hand, but no time is tracked and nothing gets written by the tool.
 
 ## Requirements
 
