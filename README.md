@@ -45,7 +45,7 @@ Three components, one rule.
 
 The rule: the agent never edits the tasks file by hand. Adding a task, starting the clock, pausing it — every explicit command goes through `bin/tasks.mjs`, so the timestamps in the file are always computed by the same code that renders them. A second hook, `hooks/session-end.mjs`, reuses that same code to pause your running task automatically when a session ends normally — see Limitations for when it can't.
 
-Typing `/tasks` with no arguments reprints the list above on demand — that's the `list` command. In practice you rarely type a command yourself: say what happened in plain language and the skill maps it — "I started the pagination fix" becomes `start 71`, "done" becomes `finish`, "taking a break" becomes `pause`. The examples below show the underlying `/tasks <command>` form and exactly what it prints and writes.
+Typing `/tasksmd:tasks` with no arguments reprints the list above on demand — that's the `list` command. Commands are namespaced as `/<plugin>:<skill>`; the bare `/tasks` is unavailable here because Claude Code's own UI already uses it. In practice you rarely type a command yourself: say what happened in plain language and the skill maps it — "I started the pagination fix" becomes `start 71`, "done" becomes `finish`, "taking a break" becomes `pause`. The examples below show the underlying `/tasksmd:tasks <command>` form and exactly what it prints and writes.
 
 ## The file format
 
@@ -89,39 +89,39 @@ The parser only rewrites the lines a command actually changes. Comments, blank l
 
 tasksmd figures out who you are from `git config user.name` — as written, lowercased, and slugified — plus the local part of your git email. A candidate only counts if it matches exactly one `@section`; if none match, or more than one does, the filter turns off and you see every task, unfiltered.
 
-Run `/tasks me <name>` to skip that and pin your identity directly:
+Run `/tasksmd:tasks me <name>` to skip that and pin your identity directly:
 
 ```
-$ /tasks me edward
+$ /tasksmd:tasks me edward
 You are @edward in this project.
 ```
 
 This writes one line to `.claude/tasks-me` and adds that path to `.gitignore` if it isn't already there. The file is git-ignored on purpose — everyone on the team has their own — and it always wins over the git-based guess.
 
-Add someone to the `## Managers` role with `/tasks manager @name`:
+Add someone to the `## Managers` role with `/tasksmd:tasks manager @name`:
 
 ```
-$ /tasks manager @nick
+$ /tasksmd:tasks manager @nick
 @nick is now a manager.
 ```
 
 Anyone listed there can create tasks for someone else:
 
 ```
-$ /tasks create @maria "Ship the migration"
+$ /tasksmd:tasks create @maria "Ship the migration"
 Created #73 for @maria: Ship the migration
 ```
 
 Anyone else gets refused:
 
 ```
-$ /tasks create @maria "Should fail"
+$ /tasksmd:tasks create @maria "Should fail"
 only managers can assign tasks to others; use `add` for yourself
 ```
 
-Without a `## Managers` section at all, there's no restriction — `create` works for everyone, which is the right default for a solo project or a small team.
+Without a `## Managers` section at all, `create` refuses everyone — there's no one to check the assignment against yet. Declare yourself as the first manager to unblock it.
 
-A manager's `/tasks` also looks different: instead of one person's running/todo list, it's a summary of the whole team:
+A manager's `/tasksmd:tasks` also looks different: instead of one person's running/todo list, it's a summary of the whole team:
 
 ```
 @edward:
@@ -134,10 +134,10 @@ unassigned:
 
 This is a convention, not a permission system — see Limitations.
 
-By default, tasks live in a private file outside your repository, one per project — nothing shows up in `git status`. `/tasks publish` turns that into a shared, git-tracked `TASKS.md` at the project root:
+By default, tasks live in a private file outside your repository, one per project — nothing shows up in `git status`. `/tasksmd:tasks publish` turns that into a shared, git-tracked `TASKS.md` at the project root:
 
 ```
-$ /tasks publish
+$ /tasksmd:tasks publish
 Published to /path/to/project/TASKS.md
 ```
 
@@ -150,14 +150,14 @@ Commands: `add <text>`, `start <id>`, `pause`, `continue [id]`, `finish [id]`, `
 A new task starts with `add`, which assigns the next free ID and puts it in your section:
 
 ```
-$ /tasks add "Write the README"
+$ /tasksmd:tasks add "Write the README"
 Added #72: Write the README
 ```
 
 From there, the same commands drive the lifecycle of any task, new or already on the list:
 
 ```
-$ /tasks start 71
+$ /tasksmd:tasks start 71
 Started #71: Fix pagination in /api/realty
 ```
 
@@ -168,7 +168,7 @@ The file now has:
 ```
 
 ```
-$ /tasks pause
+$ /tasksmd:tasks pause
 Paused #71.
 ```
 
@@ -177,9 +177,9 @@ Paused #71.
 ```
 
 ```
-$ /tasks continue
+$ /tasksmd:tasks continue
 Continued #71: Fix pagination in /api/realty
-$ /tasks finish
+$ /tasksmd:tasks finish
 Finished #71: Fix pagination in /api/realty
 ```
 
@@ -194,7 +194,7 @@ Finished #71: Fix pagination in /api/realty
 `fix` corrects a task after the fact: you forgot to start tasksmd, or the auto-pause caught a task that kept running. It takes three shapes: a clock time (`fix 71 17:30`, moves the last mark), a relative correction (`fix 71 -40m`, subtracts from the total), or a flat total (`fix 71 2h15m`, replaces it outright):
 
 ```
-$ /tasks fix 71 2h15m
+$ /tasksmd:tasks fix 71 2h15m
 Updated #71.
 ```
 
@@ -209,7 +209,7 @@ With no argument, `fix` falls back to the timestamp of the last recorded tasksmd
 - **Auto-pause needs a process to run it.** `hooks/session-end.mjs` pauses your running task on a normal exit. It does not fire if Claude Code is killed, or the machine loses power or shuts down — there is no process left to run the hook. Nothing is lost: `running since` stays visible in the file, so a stuck task is obvious at a glance, and `fix` corrects the recorded time.
 - **`Managers` is a convention, not a security boundary.** The file lives in git with the same write access as everything else in the repository; anyone can add themselves under `## Managers` in a text editor. It prevents accidental reassignment, not a determined one. Real accountability is `git blame` on `TASKS.md`.
 - **Multiple sessions on one project share one "running" slot per person.** Closing one session pauses your task even if another session on the same project is still working on it.
-- **No Node, no plugin.** If Node.js isn't on `PATH`, both hooks fail silently and the session starts with no task list. Every `/tasks` command fails too, because `bin/tasks.mjs` is a Node script. `TASKS.md` is still a plain markdown file: the agent can read it and you can edit it by hand, but no time is tracked and nothing gets written by the tool.
+- **No Node, no plugin.** If Node.js isn't on `PATH`, both hooks fail silently and the session starts with no task list. Every `/tasksmd:tasks` command fails too, because `bin/tasks.mjs` is a Node script. `TASKS.md` is still a plain markdown file: the agent can read it and you can edit it by hand, but no time is tracked and nothing gets written by the tool.
 
 ## Requirements
 
