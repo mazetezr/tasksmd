@@ -1,7 +1,7 @@
 {
   "name": "tasksmd",
   "description": "Project tasks in your coding agent's context, with time tracking. Tasks live in a plain TASKS.md you can read and edit by hand.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": { "name": "Edward" },
   "homepage": "https://github.com/mazetezr/tasksmd",
   "repository": "https://github.com/mazetezr/tasksmd",

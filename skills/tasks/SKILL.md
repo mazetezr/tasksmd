@@ -1,6 +1,7 @@
 ---
 name: tasks
 description: Show, add, start, pause and finish project tasks with time tracking. Use when the user mentions tasks, asks what is left to do, says they started or finished something, or wants to log time.
+allowed-tools: Bash(node *)
 ---
 
 # Project tasks
