@@ -1,6 +1,6 @@
 {
   "name": "tasksmd",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Project tasks in your coding agent's context, with time tracking",
   "type": "module",
   "private": false,
